@@ -2,7 +2,27 @@
   <img src="assets/icon_256.png" alt="DinoTale for Android" width="160">
 </p>
 
-# DinoTale — Android
+<h1 align="center">DinoTale — Android</h1>
+
+<p align="center">
+  <b>Yoshi's Story, statically recompiled, running natively on Android - with touch buttons, full controller support and RetroArch shaders.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/almost-drowned-rat/dinotale-Android/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/almost-drowned-rat/dinotale-Android?label=release"></a>
+  <img alt="Android" src="https://img.shields.io/badge/platform-Android-3DDC84">
+  <a href="COPYING"><img alt="GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-blue"></a>
+</p>
+
+<p align="center">
+  <a href="#highlights">Highlights</a> ·
+  <a href="#play-in-three-steps">Play in three steps</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#menu">Menu</a> ·
+  <a href="#known-issues">Known issues</a> ·
+  <a href="#building">Building</a> ·
+  <a href="#credits-and-license">Credits</a>
+</p>
 
 The Android version of [DinoTale](https://github.com/wootbeer/dinotale) (Yoshi's Story, statically recompiled):
 the game running natively on Android with touch buttons, full controller support and RetroArch shaders. Made for
@@ -17,6 +37,28 @@ the Android port. The main project's README (Windows, Linux, display options) is
 > **Yoshi's Story (USA) (En,Ja)** — any byte order (`.z64`, `.n64`, `.v64`), also inside a `.zip` or `.7z`;
 > SHA-1 of the `.z64`: `b13072fef6c6df48c07d8822c01e5bc59036f6da`.
 
+> **AI disclosure:** the Android port and the shader support were made with AI assistance (Claude Code) - see
+> [AI assistance](#ai-assistance).
+
+## Highlights
+
+| | | |
+|---|---|---|
+| 🎮 | **Controller and touch** | - controllers work out of the box<br>- built-in handheld controls or a Bluetooth / USB pad<br>- touch buttons in the N64 layout<br>- **Automatic** hides them while a controller is used, a touch brings them back<br>- touch buttons moved, resized and switched one by one |
+| 📋 | **One menu for everything** | - **Back** opens it over the game<br>- the game's settings and the Android ones together<br>- sections on the left, settings as cards on the right<br>- controller or touch<br>- in the game's colour (green, as its start screen) |
+| 🦖 | **Cheats and hacks** | - Cheats with Yoshi Colour<br>- Hacks with Custom Codes<br>- the GameShark Button |
+| 📺 | **RetroArch shaders** | - librashader, drawn by RT64<br>- import any slang shader pack (.zip)<br>- presets by folder, parameters kept per preset<br>- **Shader Resolution**: Original (240 lines), 2x or Full |
+| 🔧 | **GPU driver** | - Turnip drivers<br>- **Install driver (.zip)**<br>- or the system driver |
+| 🖼️ | **Graphics** | - picture, quality and frame rate<br>- aspect ratio, texture filtering, hybrid dimming<br>- FPS readout<br>- always full screen |
+| 🧩 | **Mods** | - Manage mods before the game starts<br>- **Install / switch mods (restart)** from the game<br>- mods installed and turned on or off at the start screen |
+| 💾 | **Easy setup and updates** | - ROM in any byte order (`.z64`, `.n64`, `.v64`)<br>- also inside a `.zip` or `.7z`<br>- updates install over the previous version<br>- saves are kept<br>- automatic through Obtainium |
+
+## Play in three steps
+
+1. **Download** the `.apk` from the [latest release](https://github.com/almost-drowned-rat/dinotale-Android/releases/latest) and install it.
+2. **Start DinoTale, choose Load ROM** and pick your own copy of Yoshi's Story (USA) (En,Ja) - it is checked and copied into the app, which restarts once to finish setting up.
+3. **Play** - **Back** opens the menu.
+
 ## Install
 
 1. Download the `.apk` from the [Releases](../../releases) page and open it on the device (allow installing apps
@@ -27,8 +69,12 @@ the Android port. The main project's README (Windows, Linux, display options) is
 Updates install over the previous version and keep your saves. To get them automatically, add this repository to
 [Obtainium](https://github.com/ImranR98/Obtainium) (`https://github.com/almost-drowned-rat/dinotale-Android`).
 
-Needs Android 8.0 or newer, a 64-bit (arm64) device and a GPU with Vulkan. App ID
-`io.github.almostdrownedrat.dinotale`.
+| | |
+|---|---|
+| System | Android 8.0 or newer, 64-bit (arm64) |
+| Graphics | a GPU with Vulkan |
+| Game | your own copy of Yoshi's Story (USA) (En,Ja) |
+| App ID | `io.github.almostdrownedrat.dinotale` |
 
 ## Controls
 
@@ -63,8 +109,7 @@ The sections:
 - **Mods** — Manage mods (before the game starts). In the game, **Install / switch mods (restart)** restarts the
   app to the start screen, where mods are installed and turned on or off.
 
-There are no window mode options (always full screen), and Lossless Scaling frame generation isn't available (it
-needs the Windows `Lossless.dll`).
+Always full screen. Lossless Scaling frame generation isn't available (it needs the Windows `Lossless.dll`).
 
 ### Shaders and GPU driver
 
