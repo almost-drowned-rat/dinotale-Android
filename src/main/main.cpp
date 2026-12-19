@@ -762,16 +762,24 @@ static void create_android_card_tabs() {
 
 #ifdef __ANDROID__
 // The Back menu's Shaders page (TouchNative, virtual_pad.cpp): Shader Resolution, kept in the android_options config.
+// -1 / nothing done while the game has not made its settings yet (the activity's start).
 int dinotale_shader_resolution() {
-    const auto value = recompui::config::get_config("android_options").get_option_value("shader_resolution");
-    const uint32_t *index = std::get_if<uint32_t>(&value);
-    return index != nullptr && *index < 3 ? int(*index) : 0;
+    try {
+        const auto value = recompui::config::get_config("android_options").get_option_value("shader_resolution");
+        const uint32_t *index = std::get_if<uint32_t>(&value);
+        return index != nullptr && *index < 3 ? int(*index) : 0;
+    } catch (const std::exception &) {
+        return -1;
+    }
 }
 
 void dinotale_set_shader_resolution(int mode) {
-    recomp::config::Config &config = recompui::config::get_config("android_options");
-    config.set_option_value("shader_resolution", uint32_t(mode < 0 ? 0 : mode > 2 ? 2 : mode));
-    config.save_config();
+    try {
+        recomp::config::Config &config = recompui::config::get_config("android_options");
+        config.set_option_value("shader_resolution", uint32_t(mode < 0 ? 0 : mode > 2 ? 2 : mode));
+        config.save_config();
+    } catch (const std::exception &) {
+    }
 }
 #endif
 

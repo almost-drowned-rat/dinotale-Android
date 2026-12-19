@@ -200,13 +200,19 @@ public class MainActivity extends SDLActivity {
                 @Override public void setParam(String name, float value) { TouchNative.nativeShaderSetParam(name, value); }
                 // Shader resolution in the Back menu's Shaders page: the game's android_options setting
                 @Override public boolean hasResolution() { return true; }
-                @Override public void setResolution(int mode, boolean shaderOn) { TouchNative.nativeSetShaderResolution(mode); }
+                private boolean synced;
+                @Override public void setResolution(int mode, boolean shaderOn) {
+                    if (!synced) {   // the game's first run: its own setting (Settings > Android Options before 0.3.0) wins
+                        synced = true;
+                        int n = TouchNative.nativeShaderResolution();
+                        if (n >= 0) { ShaderLibrary.prefs(MainActivity.this).edit().putInt("resolution_choice", n).apply(); return; }
+                    }
+                    TouchNative.nativeSetShaderResolution(mode);
+                }
             };
             shaderLibrary = new ShaderLibrary(this, touch, rt64);
             touch.setShaderMenu(shaderLibrary);          // Back > Shaders (the GTA 2 Back menu, 2026-12-19)
-            try {   // the Back menu shows the game's own Shader Resolution (set before in Settings > Android Options)
-                ShaderLibrary.prefs(this).edit().putInt("resolution_choice", TouchNative.nativeShaderResolution()).apply();
-            } catch (UnsatisfiedLinkError ignored) { }
+
             try {
                 String chosen = ShaderLibrary.chosen(this);
                 rt64.use(chosen);
