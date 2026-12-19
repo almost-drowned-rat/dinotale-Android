@@ -44,14 +44,16 @@ the Android port. The main project's README (Windows, Linux, display options) is
 
 | | | |
 |---|---|---|
-| 🎮 | **Controller and touch** | - controllers work out of the box<br>- built-in handheld controls or a Bluetooth / USB pad<br>- touch buttons in the N64 layout<br>- **Automatic** hides them while a controller is used, a touch brings them back<br>- touch buttons moved, resized and switched one by one |
-| 📋 | **One menu for everything** | - **Back** opens it over the game<br>- the game's settings and the Android ones together<br>- sections on the left, settings as cards on the right<br>- controller or touch<br>- in the game's colour (green, as its start screen) |
+| 🎮 | **Controller and touch** | - controllers work out of the box<br>- built-in handheld controls or a Bluetooth / USB pad<br>- touch buttons in the N64 layout, on / off with a tick<br>- hidden while a controller is used (a tick), a touch brings them back<br>- single buttons shown or hidden with a tick, moved and resized (snap to a grid)<br>- the stick floating or fixed |
+| 📋 | **Back menu** | - **Back** opens it over the game<br>- the same menu as in our other Android ports (GTA 2, ZOE)<br>- **Game settings** opens the game's own settings<br>- controller or touch |
+| 🔄 | **Rotation** | - tick the angles the picture may take: 0°, 90°, 180°, 270°<br>- one ticked: it stays there; several: it turns with the device (not while rotation is locked)<br>- portrait: the picture at the top, the touch buttons below with a layout of their own |
 | 🦖 | **Cheats and hacks** | - Cheats with Yoshi Colour<br>- Hacks with Custom Codes<br>- the GameShark Button |
 | 📺 | **RetroArch shaders** | - librashader, drawn by RT64<br>- import any slang shader pack (.zip)<br>- presets by folder, parameters kept per preset<br>- **Shader Resolution**: Original (240 lines), 2x or Full |
-| 🔧 | **GPU driver** | - Turnip drivers<br>- **Install driver (.zip)**<br>- or the system driver |
+| 🔧 | **Graphics driver** | - Turnip drivers, up to five kept<br>- **Add driver**, switch between them, remove one<br>- or the system driver |
+| 💾 | **Import / Export** | - saves out as a zip and back in<br>- the log of the last five starts for a report |
 | 🖼️ | **Graphics** | - picture, quality and frame rate<br>- aspect ratio, texture filtering, hybrid dimming<br>- FPS readout<br>- always full screen |
 | 🧩 | **Mods** | - Manage mods before the game starts<br>- **Install / switch mods (restart)** from the game<br>- mods installed and turned on or off at the start screen |
-| 💾 | **Easy setup and updates** | - ROM in any byte order (`.z64`, `.n64`, `.v64`)<br>- also inside a `.zip` or `.7z`<br>- updates install over the previous version<br>- saves are kept<br>- automatic through Obtainium |
+| 📦 | **Easy setup and updates** | - ROM in any byte order (`.z64`, `.n64`, `.v64`)<br>- also inside a `.zip` or `.7z`<br>- updates install over the previous version<br>- saves are kept<br>- automatic through Obtainium |
 
 ## Play in three steps
 
@@ -87,38 +89,38 @@ Updates install over the previous version and keep your saves. To get them autom
 
 ## Menu
 
-One menu for everything — the game's settings and the Android ones — laid out the same in all of these N64 Android
-ports: the sections in a column on the left, the settings as cards on the right, grouped under headings and marked
-in the game's colour (green, as its start screen).
+**Back** opens the menu over the game - the same as in our other Android ports (GTA 2, Zone of the Enders):
 
-- **Controller**: D-pad / stick move, **A** select (on a value **A** takes it, left / right change it, **A** or **B**
-  lets go), **B** one level back (from the section column it closes the menu), **Y** back to the default,
-  **L / R** the section. The hints are at the bottom right.
-- **Touch**: tap a card, swipe to scroll; on a value a tap on its left third steps back, on the rest forward.
+- **Back to the game**
+- **Game settings** — the game's own settings: graphics, sound, cheats and hacks (Yoshi Colour, Custom Codes, the
+  GameShark Button), button mapping, mods, About
+- **Controls** — **Controllers** (the connected pads; **Touch controls** and **Hide them while a controller is
+  used** as ticks), **Edit touch controls** (button size with **Move and resize single buttons**, **Snap to
+  grid** and **Grid size**; opacity; **Show or hide single buttons** as ticks; **Stick position** Floating /
+  Fixed; stick sensitivity), **Reset touch layout**
+- **Rotation** — a tick per angle (0° landscape, 90° portrait, 180° and 270° upside down); one ticked: the
+  picture stays there, several: it turns with the device (not while rotation is locked). Portrait: the picture
+  at the top, the touch buttons below with a layout of their own. Default: 0° and 180°.
+- **Graphics driver** — up to five Turnip drivers kept: **Add driver**, pick one, **Remove a kept driver**, or
+  **Use system driver**; the game restarts to switch
+- **Shaders** — RetroArch shaders (librashader, drawn by RT64), see below
+- **FPS** — the frame rate readout
+- **About and licences**
+- **Import / Export** — **Saves** (export as a zip, import from one; the game restarts, the old saves go to
+  `saves_backup/`) and **Export log** (the last five starts)
+- **Exit game**
 
-The sections:
-
-- **General** — Back to game, Exit game; Background Input Mode
-- **Gameplay** — Cheats (with Yoshi Colour) and Hacks (with Custom Codes and the GameShark Button)
-- **Graphics** — picture, quality (also the main project's display options: aspect ratio, texture filtering,
-  hybrid dimming), frame rate (with the FPS readout) and the GPU driver; graphics changes are applied with
-  **Apply** at the bottom
-- **Shaders**, **Audio**
-- **Controls** — Button mapping, deadzone, rumble; the touch buttons (mode, move and resize, size, single buttons,
-  opacity, stick sensitivity, reset)
-- **Mods** — Manage mods (before the game starts). In the game, **Install / switch mods (restart)** restarts the
-  app to the start screen, where mods are installed and turned on or off.
+Controller: D-pad / stick move, **A** select, left / right change a value, **B** one level back, **Y** back to the
+default. Touch: tap a line; a value steps up and starts again at its lowest after the top.
 
 Always full screen. Lossless Scaling frame generation isn't available (it needs the Windows `Lossless.dll`).
 
-### Shaders and GPU driver
+### Shaders
 
-- **Shaders** — RetroArch shaders (librashader, drawn by RT64). None are shipped: **Import shader pack (.zip)** takes a slang
-  shader pack such as [libretro/slang-shaders](https://github.com/libretro/slang-shaders)' "Download ZIP"; pick a
-  preset by folder and change its parameters (kept per preset). **Shader Resolution**: **Original** (the N64's
-  240 lines, as in RetroArch — the look the shaders were made for and by far the lightest), **2x** or **Full**.
-- **Graphics > Driver > GPU Driver (Turnip)** — pick one of the installed drivers, **Install driver (.zip)** or
-  **Use system driver**; the app restarts.
+None are shipped: **Import shader pack (.zip)** takes a slang shader pack such as
+[libretro/slang-shaders](https://github.com/libretro/slang-shaders)' "Download ZIP"; pick a preset by folder and
+change its parameters (kept per preset). **Shader resolution**: **Original** (the N64's 240 lines, as in
+RetroArch — the look the shaders were made for and by far the lightest), **2x** or **Full**.
 
 ## Known issues
 
