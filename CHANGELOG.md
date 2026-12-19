@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.10
+
+- Custom Codes set from the command line (`--set custom_codes=...`) with a
+  code that can't work no longer closes the game at start; the code is
+  skipped and listed in the console.
+- Windows: with DS4Windows running (and HidHide not hiding the real
+  controller), the game no longer risks closing on launch: SDL's own
+  PlayStation controller driver is left off while DS4Windows runs. From Turok:
+  Rage Wars Recompiled.
+- Settings > About: the version, credits and licenses, and a link to the
+  author's GitHub and the project page.
+
 ## 0.1.9
 
 - A Restart button in the menu's header, between Quit and Close (and a

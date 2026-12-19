@@ -36,6 +36,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#include <TlHelp32.h>
+#include <cwchar>
 #include "SDL.h"
 #include "SDL_syswm.h"
 #else
@@ -79,6 +81,8 @@ void dinotale_add_display_options(recomp::config::Config &config);
 void dinotale_add_frame_generation_options(recomp::config::Config &graphics);
 // cheats.cpp: Settings > Cheats and Settings > Hacks (GameShark codes).
 void dinotale_add_cheat_tabs();
+// about_tab.cpp: Settings > About (version, credits, licenses).
+void dinotale_add_about_tab(const std::string &version);
 void dinotale_update_display_options();
 
 // rom_archive.cpp: the game's ROM from a .zip or .7z, or nothing.
@@ -86,7 +90,7 @@ std::vector<uint8_t> dinotale_read_rom_archive(const std::vector<uint8_t>& file_
 
 static const std::string program_name = "DinoTale";
 static const std::u8string program_id = u8"dinotale";
-static const std::string version_string = "0.1.9";
+static const std::string version_string = "0.1.10";
 
 template <typename... Ts>
 [[noreturn]] static void exit_error(const char* fmt, Ts... args) {
@@ -139,10 +143,39 @@ static RspUcodeFunc* get_rsp_microcode(const OSTask* task) {
 // window;` and reads it directly -- not `static`, needs external linkage.
 SDL_Window* window = nullptr;
 
+// DS4Windows reads a PlayStation controller itself and shows it to games as
+// an Xbox 360 controller. With it running, SDL's own PlayStation driver
+// opening the same controller closed the game on launch (Turok: Rage Wars
+// Recompiled, issue 7), unless HidHide hid the real one. So while DS4Windows
+// runs, SDL sees PlayStation controllers through Windows' generic path
+// instead (no crash; DS4Windows' Xbox controller is the one to play with
+// anyway). SDL_JOYSTICK_HIDAPI_PS4 / _PS5 set in the environment still win.
+static void avoid_ds4windows_conflict() {
+#ifdef _WIN32
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    bool running = false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
+        running = _wcsicmp(entry.szExeFile, L"DS4Windows.exe") == 0;
+    }
+    CloseHandle(snapshot);
+    if (running) {
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "0");
+        fprintf(stderr, "DS4Windows is running: SDL's PlayStation controller driver is off.\n");
+    }
+#endif
+}
+
 static ultramodern::gfx_callbacks_t::gfx_data_t create_gfx() {
 
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    avoid_ds4windows_conflict();
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC) != 0) {
         exit_error("Failed to initialize SDL2: %s", SDL_GetError());
@@ -895,6 +928,7 @@ int main(int argc, char** argv) {
         return l;
     });
 #endif
+    dinotale_add_about_tab(version_string);
     recompui::config::finalize();
 
     // Settings and the ROM from the command line, now that the saved settings are loaded.
