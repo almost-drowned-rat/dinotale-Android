@@ -293,7 +293,7 @@ public final class TouchControls {
      *  the menu opens, or closes as a whole (from any sub-page). False = it is the game's (its menu is open, Back closes it)
      *  or the system's (the launcher). */
     public boolean onBack() {
-        if (menu.isOpen()) { menu.close(); return true; }   // Back closes the whole menu (B goes back one level)
+        if (menu.isOpen()) { menu.back(); return true; }   // Back goes back one level, closes it at the top (GTA 2)
         if (overlay.isEditing()) { overlay.setEditing(false); setTouchable(false); updateIcon(); return true; }
         if (!backIsOurs()) return false;
         // With the game's own menu open, Back closes it - also for a handheld's own Back key, which arrives as a
@@ -361,33 +361,37 @@ public final class TouchControls {
 
     private static String pct(float f) { return Math.round(f * 100) + " %"; }
 
+    // The Back menu - the same as GTA 2 Recompiled for Android (the maintainer 2026-12-19: "das Backmenü soll bei unseren
+    // Android-Ports gleich funktionieren"): Back to the game, Game settings (the game's own menu: graphics, sound,
+    // cheats, button mapping, mods), Controls, Rotation, Graphics driver, Shaders, FPS, About and licences,
+    // Import / Export, Exit game.
     private SideMenu.Page rootPage() {
         return new SideMenu.Page() {
-            public String title() { return "Menu"; }
+            public String title() { return "DinoTale"; }
             public List<SideMenu.Item> items() {
                 List<SideMenu.Item> l = new ArrayList<>();
                 l.add(new SideMenu.Item("Back to the game") { @Override void run() { menu.close(); } });
-                l.add(new SideMenu.Item("Touch controls  ›") { @Override void run() { menu.push(touchPage()); } });
-                l.add(new SideMenu.Item("Settings") {   // the game's own menu (also where the controller is set up)
+                l.add(new SideMenu.Item("Game settings") {   // the game's own menu (also where the controller is mapped)
                     @Override void run() {
                         menu.close();
                         try { game.openGameMenu(); } catch (UnsatisfiedLinkError ignored) { }
                     }
                 });
-                if (shaderMenu != null && shaderRows && shaderMenu.categoryPage() != null) {
-                    l.add(new SideMenu.Item("Shaders  ›") {
-                        @Override void run() { menu.push(shaderMenu.categoryPage()); }
-                    });
-                } else if (shaderMenu != null && shaderRows) {
-                    l.add(new SideMenu.Item("Shader:  " + shaderMenu.current() + "  ›") {
-                        @Override void run() { menu.push(shaderMenu.page()); }
-                    });
-                    l.add(new SideMenu.Item("Shader parameters  ›") {
-                        @Override void run() { menu.push(shaderMenu.paramsPage()); }
-                    });
+                l.add(new SideMenu.Item("Controls") { @Override void run() { menu.push(controlsPage()); } });
+                l.add(new SideMenu.Item("Rotation: " + rotationText(rotationMask(activity))) {
+                    @Override void run() { menu.push(rotationPage()); } });
+                String drv = GpuDriverInstaller.inUseName(activity);
+                l.add(new SideMenu.Item("Graphics driver: " + (drv != null ? drv : "system")) {
+                    @Override void run() { menu.push(driverPage()); }
+                });
+                if (shaderMenu != null) {
+                    final SideMenu.Page sp = shaderMenu.categoryPage() != null ? shaderMenu.categoryPage() : shaderMenu.page();
+                    l.add(new SideMenu.Item("Shaders: " + shaderMenu.current()) { @Override void run() { menu.push(sp); } });
                 }
                 if (fpsMeasured()) l.add(fpsItem());
-                l.add(new SideMenu.Item("Exit game") { @Override void run() { exitGame(); } });
+                l.add(new SideMenu.Item("About and licences") { @Override void run() { menu.push(aboutPage()); } });
+                l.add(new SideMenu.Item("Import / Export") { @Override void run() { menu.push(importExportPage()); } });
+                l.add(new SideMenu.Item("Exit game") { @Override void run() { confirmExit(); } });
                 return l;
             }
         };
@@ -425,7 +429,7 @@ public final class TouchControls {
 
     private SideMenu.Page bridgePage(String id) {
         switch (id) {
-            case "touch": return touchPage();
+            case "touch": return controlsPage();
             case "display": return new SideMenu.Page() {
                 public String title() { return "Display"; }
                 public List<SideMenu.Item> items() {
@@ -497,6 +501,14 @@ public final class TouchControls {
     /** Whether the card menu should close now (the layout editor started). Read once. */
     static boolean bridgeTakeClose() { TouchControls t = bridgeOwner; if (t == null) return false; boolean b = t.bridgeClose; t.bridgeClose = false; return b; }
 
+    private void confirmExit() {
+        new android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Exit game")
+            .setMessage("Close DinoTale? Progress since your last save is lost.")
+            .setPositiveButton("Exit", (dlg, w) -> exitGame())
+            .setNegativeButton("Cancel", null).show();
+    }
+
     /** Ends the game: finishing the activity makes SDL send the game its quit event (saves are written on the way
      *  out); the process is ended after a grace period, so the next start is a fresh one. */
     private void exitGame() {
@@ -508,37 +520,110 @@ public final class TouchControls {
             () -> android.os.Process.killProcess(android.os.Process.myPid()), 4000);
     }
 
-    private SideMenu.Page touchPage() {
-        final String[] modes = { "Automatic", "Always", "Off" };
+    // Controls (GTA 2's order): Controllers, Edit touch controls, Reset touch layout
+    private SideMenu.Page controlsPage() {
         return new SideMenu.Page() {
-            public String title() { return "Touch controls"; }
+            public String title() { return "Controls"; }
             public List<SideMenu.Item> items() {
                 List<SideMenu.Item> l = new ArrayList<>();
-                l.add(new SideMenu.Item("Touch buttons") {     // Automatic = hidden while a controller is used
-                    @Override String value() { return modes[overlay.getMode()]; }
-                    @Override void step(int d) { overlay.setMode((overlay.getMode() + d + 3) % 3); }
-                    @Override boolean reset() { overlay.setMode(TouchOverlay.MODE_AUTO); return true; }
+                l.add(new SideMenu.Item("Controllers") { @Override void run() { menu.push(padPage()); } });
+                l.add(new SideMenu.Item("Edit touch controls") { @Override void run() { menu.push(editPage()); } });
+                l.add(new SideMenu.Item("Reset touch layout") { @Override void run() { overlay.resetLayout(); menu.refresh(); } });
+                return l;
+            }
+        };
+    }
+
+    /** Controllers: the connected pads as Android sees them, then the touch controls' two boxes (a tick is seen at a
+     *  glance; the stored mode stays the same, MODE_AUTO = shown + hidden while a controller is used). */
+    private SideMenu.Page padPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Controllers"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                int n = 0;
+                for (int id : InputDevice.getDeviceIds()) {
+                    InputDevice d = InputDevice.getDevice(id);
+                    if (d == null || d.isVirtual() || !fromGamepad(d.getSources())) continue;
+                    if (!seen.add(d.getDescriptor())) continue;     // one pad can show as several input devices
+                    l.add(new SideMenu.Item(d.getName() + "  (" + (d.isExternal() ? "external" : "built in") + ")"));
+                    n++;
+                }
+                if (n == 0) l.add(new SideMenu.Item("No controller connected"));
+                if (overlay.getMode() != TouchOverlay.MODE_OFF) {
+                    l.add(new SideMenu.Item("DinoTale touch controls  (touch"
+                        + (overlay.shown() || !overlay.isGameRunning() ? ")" : ", hidden while a controller is used)")));
+                    l.add(new SideMenu.Check("Hide them while a controller is used") {
+                        @Override boolean get() { return overlay.getMode() == TouchOverlay.MODE_AUTO; }
+                        @Override void set(boolean on) { overlay.setMode(on ? TouchOverlay.MODE_AUTO : TouchOverlay.MODE_ALWAYS); }
+                    });
+                }
+                l.add(new SideMenu.Check("Touch controls") {
+                    @Override boolean get() { return overlay.getMode() != TouchOverlay.MODE_OFF; }
+                    @Override void set(boolean on) { overlay.setMode(on ? TouchOverlay.MODE_AUTO : TouchOverlay.MODE_OFF); }
                 });
-                l.add(new SideMenu.Item("Move and resize buttons") {
+                return l;
+            }
+        };
+    }
+
+    /** Edit touch controls: Button size (editor + all), opacity, single buttons, the stick and its sensitivity. */
+    private SideMenu.Page editPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Edit touch controls"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                l.add(new SideMenu.Item("Button size") { @Override void run() { menu.push(sizePage()); } });
+                l.add(new SideMenu.Item("Opacity") {           // 10-100 % in steps of 10
+                    @Override String value() { return overlay.getOpacity() + " %"; }
+                    @Override void step(int d) {
+                        int o = Math.round((overlay.getOpacity() + 10 * d) / 10f) * 10;   // an old 25 / 75 snaps to the grid
+                        overlay.setOpacity(Math.max(10, Math.min(100, o)));
+                    }
+                    @Override boolean reset() { overlay.setOpacity(50); return true; }
+                });
+                l.add(new SideMenu.Item("Show or hide single buttons") { @Override void run() { menu.push(hidePage()); } });
+                l.add(new SideMenu.Item("Stick position") {    // Floating = centres where the thumb lands
+                    @Override String value() { return overlay.getFixedStick() ? "Fixed" : "Floating"; }
+                    @Override void step(int d) { overlay.setFixedStick(!overlay.getFixedStick()); }
+                    @Override boolean reset() { overlay.setFixedStick(false); return true; }
+                });
+                l.add(new SideMenu.Item("Stick sensitivity") {
+                    @Override String value() { return pct(overlay.getSensitivity()); }
+                    @Override void step(int d) {                // 100-300 % in steps of 25
+                        float v = Math.round((overlay.getSensitivity() + 0.25f * d) * 4f) / 4f;
+                        overlay.setSensitivity(Math.max(1f, Math.min(3f, v)));
+                    }
+                    @Override boolean reset() { overlay.setSensitivity(1f); return true; }
+                });
+                return l;
+            }
+        };
+    }
+
+    /** Button size: first the editor for single buttons, then all buttons at once. */
+    private SideMenu.Page sizePage() {
+        return new SideMenu.Page() {
+            public String title() { return "Button size"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                l.add(new SideMenu.Item("Move and resize single buttons") {
                     @Override void run() { menu.close(); overlay.setEditing(true); setTouchable(true); updateIcon(); }
                 });
-                l.add(new SideMenu.Item("Button size") {       // all buttons, 50-150 %
+                l.add(new SideMenu.Check("Snap to grid") {     // like PPSSPP's Snap, for even layouts
+                    @Override boolean get() { return overlay.getSnap(); }
+                    @Override void set(boolean on) { overlay.setSnap(on); }
+                });
+                l.add(new SideMenu.Item("Grid size") {         // 8-64 dp in steps of 4
+                    @Override String value() { return overlay.getGrid() + " dp"; }
+                    @Override void step(int d) { overlay.setGrid(overlay.getGrid() + TouchOverlay.GRID_STEP * d); }
+                });
+                l.add(new SideMenu.Item("Size of all buttons") {   // 50-150 %, on top of each button's own size
                     @Override String value() { return pct(overlay.getScale()); }
                     @Override void step(int d) { overlay.setScale(Math.max(0.5f, Math.min(1.5f, overlay.getScale() + 0.25f * d))); }
                     @Override boolean reset() { overlay.setScale(1f); return true; }
                 });
-                l.add(new SideMenu.Item("Show / hide single buttons  ›") { @Override void run() { pushPage(hidePage()); } });
-                l.add(new SideMenu.Item("Opacity") {           // 25-100 %
-                    @Override String value() { return overlay.getOpacity() + " %"; }
-                    @Override void step(int d) { overlay.setOpacity(Math.max(25, Math.min(100, overlay.getOpacity() + 25 * d))); }
-                    @Override boolean reset() { overlay.setOpacity(50); return true; }
-                });
-                l.add(new SideMenu.Item("Stick sensitivity") {
-                    @Override String value() { return pct(overlay.getSensitivity()); }
-                    @Override void step(int d) { overlay.setSensitivity(Math.max(1f, Math.min(3f, overlay.getSensitivity() + 0.5f * d))); }
-                    @Override boolean reset() { overlay.setSensitivity(1f); return true; }
-                });
-                l.add(new SideMenu.Item("Reset touch layout") { @Override void run() { overlay.resetLayout(); menu.refresh(); } });
                 return l;
             }
         };
@@ -546,21 +631,338 @@ public final class TouchControls {
 
     private SideMenu.Page hidePage() {
         return new SideMenu.Page() {
-            public String title() { return "Show / hide single buttons"; }
+            public String title() { return "Show or hide single buttons"; }   // ticked = shown
             public List<SideMenu.Item> items() {
                 List<SideMenu.Item> l = new ArrayList<>();
                 for (int i = 0; i < TouchOverlay.N; i++) {
                     final int b = i;
-                    l.add(new SideMenu.Item(TouchOverlay.NAMES[b]) {
-                        @Override String value() { return overlay.isHidden(b) ? "hidden" : "shown"; }
-                        @Override boolean isSwitch() { return true; }
-                        @Override void step(int d) { overlay.setHidden(b, !overlay.isHidden(b)); }
+                    l.add(new SideMenu.Check(TouchOverlay.NAMES[b]) {
+                        @Override boolean get() { return !overlay.isHidden(b); }
+                        @Override void set(boolean on) { overlay.setHidden(b, !on); }
                         @Override boolean reset() { overlay.setHidden(b, TouchOverlay.hiddenByDefault(b)); return true; }
                     });
                 }
                 return l;
             }
         };
+    }
+
+    // ---------------------------------------------------------------- Rotation (GTA 2 Android issue #18, the standard
+    // for all our Android ports): a box per angle; one ticked = fixed there, several = follows the device's turning
+    // but only to the ticked angles (not while the system's rotation lock is on). Portrait: the picture at the top,
+    // the touch controls below with a layout of their own (TouchOverlay).
+    static final int ROT_0 = 1, ROT_90 = 2, ROT_180 = 4, ROT_270 = 8;
+    static final int ROT_DEFAULT = ROT_0 | ROT_180;   // DinoTale before 0.3.0: sensorLandscape (both landscapes)
+    private static android.view.OrientationEventListener sRotListener;
+    private static int sRotStep = -1;
+
+    static int rotationMask(Context c) {
+        int m = c.getSharedPreferences("rotation", Context.MODE_PRIVATE).getInt("rotation", ROT_DEFAULT) & 15;
+        return m == 0 ? ROT_DEFAULT : m;
+    }
+
+    private void setRotationMask(int m) {
+        if (m == 0) return;                                // the last ticked angle stays
+        activity.getSharedPreferences("rotation", Context.MODE_PRIVATE).edit().putInt("rotation", m).apply();
+        android.util.Log.i("TouchControls", "rotation: " + rotationText(m));
+        applyRotation(activity);
+    }
+
+    static String rotationText(int m) {
+        StringBuilder b = new StringBuilder();
+        for (int a = 0; a < 4; a++) if ((m & (1 << a)) != 0) b.append(b.length() > 0 ? ", " : "").append(a * 90).append('°');
+        return b.toString();
+    }
+
+    private static int orientationFor(int angle) {
+        switch (angle) {
+            case 90: return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+            case 180: return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+            case 270: return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+            default: return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        }
+    }
+
+    /** Whether the device's natural (rotation 0) orientation is landscape (tablets, the Odin) or portrait (phones). */
+    private static boolean naturalLandscape(Activity a) {
+        int rot = a.getWindowManager().getDefaultDisplay().getRotation();
+        boolean land = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        boolean turned = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270;
+        return land != turned;
+    }
+
+    /** The angle (0 landscape, 90 portrait, 180 / 270 upside down) of the sensor's step (0-3, the device turned
+     *  clockwise from its natural orientation by step * 90 degrees). */
+    private static int angleForStep(boolean naturalLand, int step) {
+        int[] land = { 0, 270, 180, 90 }, port = { 90, 180, 270, 0 };
+        return (naturalLand ? land : port)[step & 3];
+    }
+
+    /** The angle the screen shows now. */
+    private static int currentAngle(Activity a) {
+        int rot = a.getWindowManager().getDefaultDisplay().getRotation();
+        int step = rot == android.view.Surface.ROTATION_90 ? 3 : rot == android.view.Surface.ROTATION_180 ? 2
+                 : rot == android.view.Surface.ROTATION_270 ? 1 : 0;
+        return angleForStep(naturalLandscape(a), step);
+    }
+
+    private static boolean rotationLocked(Activity a) {
+        try {
+            return android.provider.Settings.System.getInt(a.getContentResolver(),
+                android.provider.Settings.System.ACCELEROMETER_ROTATION) == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** One angle ticked: that angle, fixed. Several: the current one if allowed (else the first ticked), and the
+     *  sensor listener turns the picture to the next allowed one. The activity's setOrientationBis and onResume. */
+    static void applyRotation(final Activity a) {
+        final int m = rotationMask(a);
+        if (Integer.bitCount(m) == 1) {
+            if (sRotListener != null) sRotListener.disable();
+            a.setRequestedOrientation(orientationFor(Integer.numberOfTrailingZeros(m) * 90));
+            return;
+        }
+        int cur = currentAngle(a);
+        if ((m & (1 << (cur / 90))) == 0) cur = Integer.numberOfTrailingZeros(m) * 90;
+        a.setRequestedOrientation(orientationFor(cur));
+        if (sRotListener == null) {
+            sRotListener = new android.view.OrientationEventListener(a.getApplicationContext()) {
+                @Override public void onOrientationChanged(int o) {
+                    if (o == ORIENTATION_UNKNOWN || rotationLocked(a)) return;
+                    int step = ((o + 45) / 90) % 4;
+                    int off = Math.abs(o - step * 90);
+                    if (Math.min(off, 360 - off) > 30) return;   // only clear turns (hysteresis)
+                    if (step == sRotStep) return;
+                    sRotStep = step;
+                    int mask = rotationMask(a);
+                    if (Integer.bitCount(mask) < 2) return;
+                    int angle = angleForStep(naturalLandscape(a), step);
+                    if ((mask & (1 << (angle / 90))) == 0) return;
+                    a.setRequestedOrientation(orientationFor(angle));
+                }
+            };
+        }
+        sRotStep = -1;
+        if (sRotListener.canDetectOrientation()) sRotListener.enable();
+    }
+
+    static void pauseRotation() { if (sRotListener != null) sRotListener.disable(); }
+
+    private SideMenu.Page rotationPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Rotation"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                String[] names = { "0°  landscape", "90°  portrait", "180°  landscape, upside down",
+                                   "270°  portrait, upside down" };
+                for (int a = 0; a < 4; a++) {
+                    final int bit = 1 << a;
+                    l.add(new SideMenu.Check(names[a]) {
+                        @Override boolean get() { return (rotationMask(activity) & bit) != 0; }
+                        @Override void set(boolean on) {
+                            int m = on ? rotationMask(activity) | bit : rotationMask(activity) & ~bit;
+                            setRotationMask(m);
+                        }
+                    });
+                }
+                l.add(new SideMenu.Item(Integer.bitCount(rotationMask(activity)) > 1
+                        ? "Several ticked: turns with the device (not while rotation is locked)"
+                        : "One ticked: the picture stays at this angle"));
+                l.add(new SideMenu.Item("Portrait: the picture at the top, touch controls below, with a layout of their own"));
+                return l;
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- About, Import / Export, Graphics driver
+
+    private SideMenu.Page aboutPage() {
+        return new SideMenu.Page() {
+            public String title() { return "About and licences"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                         activity.getAssets().open("licenses/README.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) if (!line.trim().isEmpty()) l.add(new SideMenu.Item(line.trim()));
+                } catch (java.io.IOException e) {
+                    l.add(new SideMenu.Item("(no licence list in this build)"));
+                }
+                return l;
+            }
+        };
+    }
+
+    private SideMenu.Page importExportPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Import / Export"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                l.add(new SideMenu.Item("Saves") { @Override void run() { menu.push(SavesAndLogs.savesPage(TouchControls.this)); } });
+                l.add(new SideMenu.Item("Export log") { @Override void run() { menu.push(SavesAndLogs.logPage(TouchControls.this)); } });
+                return l;
+            }
+        };
+    }
+
+    // for SavesAndLogs and the driver page
+    Activity activity() { return activity; }
+    SideMenu menu() { return menu; }
+
+    void message(String title, String text) {
+        new android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
+    }
+
+    /** The driver switch and the saves import: RestartActivity (its own process) is started now, while this one is
+     *  in the foreground; this process ends right after, RestartActivity waits for that and starts the game again. */
+    void restartApp() {
+        android.content.Intent i = new android.content.Intent(activity, RestartActivity.class);
+        i.putExtra(RestartActivity.EXTRA_OLD_PID, android.os.Process.myPid());
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity.startActivity(i);
+        activity.finishAndRemoveTask();
+        System.exit(0);
+    }
+
+    static final int PICK_DRIVER = 0xD1A0, PICK_SAVE_EXPORT = 0xD1A1, PICK_SAVE_IMPORT = 0xD1A2, PICK_LOG_EXPORT = 0xD1A3;
+    private static final android.net.Uri DOWNLOADS =
+        android.net.Uri.parse("content://com.android.providers.downloads.documents/root/downloads");
+
+    void pickOpen(int request) {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS);
+        activity.startActivityForResult(i, request);
+    }
+
+    void pickCreate(int request, String mime, String name) {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        i.setType(mime);
+        i.putExtra(android.content.Intent.EXTRA_TITLE, name);
+        i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS);
+        activity.startActivityForResult(i, request);
+    }
+
+    /** From the activity's onActivityResult: true when the request was one of this menu's. */
+    boolean onActivityResult(int request, int result, android.content.Intent data) {
+        if (request < PICK_DRIVER || request > PICK_LOG_EXPORT) return false;
+        if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
+        final android.net.Uri u = data.getData();
+        switch (request) {
+            case PICK_SAVE_EXPORT: SavesAndLogs.onSaveExport(this, u); break;
+            case PICK_SAVE_IMPORT: SavesAndLogs.onSaveImport(this, u); break;
+            case PICK_LOG_EXPORT: SavesAndLogs.onLogExport(this, u); break;
+            case PICK_DRIVER: addDriver(u); break;
+            default: break;
+        }
+        return true;
+    }
+
+    private SideMenu.Page driverPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Graphics driver"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                final String drv = GpuDriverInstaller.inUseName(activity);
+                final java.io.File cur = GpuDriverInstaller.inUse(activity);
+                l.add(new SideMenu.Item("In use: " + (drv != null ? drv : "System driver")));
+                java.io.File[] kept = GpuDriverInstaller.kept(activity);
+                for (final java.io.File k : kept) {
+                    final boolean inUse = cur != null && cur.getAbsolutePath().equals(k.getAbsolutePath());
+                    l.add(new SideMenu.Item(GpuDriverInstaller.keptName(k) + (inUse ? "  (in use)" : "")) {
+                        @Override void run() {
+                            if (inUse) return;
+                            if (GpuDriverInstaller.select(activity, k)) restartApp();
+                            else message("Graphics driver", "This driver package is incomplete. Please remove it and add it again.");
+                        }
+                    });
+                }
+                if (kept.length < GpuDriverInstaller.MAX_DRIVERS)
+                    l.add(new SideMenu.Item("Add driver (.adpkg.zip)...") { @Override void run() { menu.close(); pickOpen(PICK_DRIVER); } });
+                else
+                    l.add(new SideMenu.Item("(" + GpuDriverInstaller.MAX_DRIVERS + " drivers kept - remove one to add another)"));
+                if (kept.length > 0)
+                    l.add(new SideMenu.Item("Remove a kept driver...") { @Override void run() { menu.push(removeDriverPage()); } });
+                l.add(new SideMenu.Item("Use system driver" + (drv == null ? "  (in use)" : "")) {
+                    @Override void run() {
+                        if (drv == null) return;
+                        GpuDriverInstaller.useSystem(activity);
+                        restartApp();
+                    }
+                });
+                l.add(new SideMenu.Item("(the game restarts to switch the driver)"));
+                return l;
+            }
+        };
+    }
+
+    private SideMenu.Page removeDriverPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Remove a kept driver"; }
+            public List<SideMenu.Item> items() {
+                List<SideMenu.Item> l = new ArrayList<>();
+                final java.io.File cur = GpuDriverInstaller.inUse(activity);
+                for (final java.io.File k : GpuDriverInstaller.kept(activity)) {
+                    final String name = GpuDriverInstaller.keptName(k);
+                    final boolean inUse = cur != null && cur.getAbsolutePath().equals(k.getAbsolutePath());
+                    l.add(new SideMenu.Item("Remove " + name + (inUse ? "  (in use)" : "")) {
+                        @Override void run() {
+                            new android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle("Graphics driver")
+                                .setMessage("Remove " + name + " from the kept drivers?" + (inUse ? " The system driver is "
+                                            + "used from the next start on." : ""))
+                                .setPositiveButton("Remove", (dlg, w) -> { GpuDriverInstaller.removeKept(activity, k); menu.back(); })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                        }
+                    });
+                }
+                if (l.isEmpty()) l.add(new SideMenu.Item("No driver kept"));
+                return l;
+            }
+        };
+    }
+
+    /** A driver package picked: unpacked and checked (the probe) off the UI thread, then "use now?" */
+    private void addDriver(final android.net.Uri u) {
+        showProgress("DinoTale", "Installing the graphics driver...", -1f);
+        final Context app = activity.getApplicationContext();
+        new Thread(() -> {
+            String text;
+            boolean ok = false;
+            try {
+                String name = SafFiles.queryDisplayName(app, u);
+                if (name == null) name = "driver.zip";
+                name = name.substring(name.lastIndexOf('/') + 1).trim();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.endsWith(".zip") && !lower.endsWith(".so")) {
+                    text = "Please pick a driver .zip (adrenotools or Winlator/Turnip) or a driver .so file.";
+                } else {
+                    String friendly = GpuDriverInstaller.installFromUri(app, u, name);
+                    text = GpuDriverInstaller.probeStatusText(app, friendly);
+                    ok = GpuDriverInstaller.inUseName(app) != null && text.contains("installed");
+                }
+            } catch (Throwable t) {
+                text = "The driver package could not be installed: " + t.getMessage();
+            }
+            final String fText = text;
+            final boolean fOk = ok;
+            handler.post(() -> {
+                hideProgress();
+                if (!fOk) { message("Graphics driver", fText); return; }
+                new android.app.AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Graphics driver")
+                    .setMessage(fText.replace("The app will now restart to load the new driver.", "The game restarts to use it."))
+                    .setCancelable(false)
+                    .setPositiveButton("Restart now", (dlg, w) -> restartApp())
+                    .show();
+            });
+        }, "driver-install").start();
     }
 
     /** The settings icon: a small controller; while editing the layout it shows a tick ("done"). */

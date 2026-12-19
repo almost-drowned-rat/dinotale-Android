@@ -36,6 +36,17 @@ final class SideMenu extends FrameLayout {
         boolean reset() { return false; }
         /** A two-state value (On / Off): the card menu shows it as a switch. */
         boolean isSwitch() { return false; }
+        /** A check box line: non-null = drawn with a box (ticked = true); a tap / A / left / right toggles it. */
+        Boolean checked() { return null; }
+    }
+
+    /** A line with a check box (GTA 2 Android, maintainer 2026-12-04: shown / hidden is easier to see at a glance with a tick). */
+    abstract static class Check extends Item {
+        Check(String title) { super(title); }
+        abstract boolean get();
+        abstract void set(boolean on);
+        @Override Boolean checked() { return get(); }
+        @Override void run() { set(!get()); }
     }
 
     interface Page { String title(); List<Item> items(); }
@@ -163,7 +174,7 @@ final class SideMenu extends FrameLayout {
             t.setTextSize(16);
             t.setTextColor(Color.WHITE);
             t.setPadding((int) (20 * dp), (int) (10 * dp), (int) (20 * dp), (int) (10 * dp));
-            t.setOnClickListener(v -> { sel = idx; activate(+1); });
+            t.setOnClickListener(v -> { sel = idx; tap(); });
             list.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             rows.add(t);
         }
@@ -176,7 +187,9 @@ final class SideMenu extends FrameLayout {
         for (int i = 0; i < rows.size(); i++) {
             Item it = items.get(i);
             String v = it.value();
-            rows.get(i).setText(v == null ? it.title : it.title + ":  ‹ " + v + " ›");
+            Boolean c = it.checked();
+            rows.get(i).setText(c != null ? (c ? "\u2611  " : "\u2610  ") + it.title
+                                : v == null ? it.title : it.title + ":  ‹ " + v + " ›");
             rows.get(i).setBackgroundColor(i == sel ? 0x40E8B04A : Color.TRANSPARENT);
         }
         if (sel >= 0 && sel < rows.size()) {
@@ -189,8 +202,32 @@ final class SideMenu extends FrameLayout {
         if (sel < 0 || sel >= items.size()) return;
         Item it = items.get(sel);
         if (it.isValue()) it.step(dir); else it.run();
+        if (it.checked() != null) { refresh(); return; }   // a box may show / hide other lines of the page
         if (open && sel < rows.size() && items == itemsOfTop()) paint();
     }
+
+    /** A tap on a line: a value goes one step up and, at its top end, back to its lowest value (a finger has no left
+     *  key; GTA 2 Android issue #2: Button size / Opacity / Stick sensitivity stuck at the top). */
+    private void tap() {
+        if (sel < 0 || sel >= items.size()) return;
+        Item it = items.get(sel);
+        if (it.isValue()) {
+            String before = it.value();
+            it.step(+1);
+            if (before != null && before.equals(it.value())) {
+                for (int i = 0; i < 32; i++) {   // down to the lowest value (step(-1) stops changing there)
+                    String v = it.value();
+                    it.step(-1);
+                    if (v != null && v.equals(it.value())) break;
+                }
+            }
+            if (open && sel < rows.size()) paint();
+        } else {
+            activate(+1);
+        }
+    }
+
+    private static boolean stepsSideways(Item it) { return it != null && (it.isValue() || it.checked() != null); }
 
     private List<Item> itemsOfTop() { return items; }
 
@@ -206,17 +243,15 @@ final class SideMenu extends FrameLayout {
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP: move(-1); break;
             case KeyEvent.KEYCODE_DPAD_DOWN: move(+1); break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: if (cur() != null && cur().isValue()) activate(-1); break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: if (cur() != null && cur().isValue()) activate(+1); break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: if (stepsSideways(cur())) activate(-1); break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: if (stepsSideways(cur())) activate(+1); break;
             case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
                 activate(+1); break;
-            case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_ESCAPE:
+            case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
                 back(); break;
             case KeyEvent.KEYCODE_BUTTON_Y:   // the selected value back to its default
                 if (cur() != null && cur().reset() && open) paint();
                 break;
-            case KeyEvent.KEYCODE_BACK:   // Android's Back: the whole menu (TouchControls.onBack handles it first)
-                close(); break;
             case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_BUTTON_SELECT:
                 close(); break;
             default: break;
@@ -242,7 +277,7 @@ final class SideMenu extends FrameLayout {
 
     private void step(int dir) {
         if (Math.abs(dir) == 1) move(dir);
-        else if (cur() != null && cur().isValue()) activate(dir > 0 ? +1 : -1);
+        else if (stepsSideways(cur())) activate(dir > 0 ? +1 : -1);
     }
 
     private Item cur() { return sel >= 0 && sel < items.size() ? items.get(sel) : null; }

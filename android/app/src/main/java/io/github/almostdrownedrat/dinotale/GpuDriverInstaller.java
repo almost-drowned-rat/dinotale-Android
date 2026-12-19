@@ -69,8 +69,12 @@ public final class GpuDriverInstaller {
             throw new IOException("não foi possível criar " + installedRoot);
         }
 
+        if (kept(ctx).length >= MAX_DRIVERS)
+            throw new IOException(MAX_DRIVERS + " drivers are kept already - please remove one first");
+        lastPrevSelection = readText(new File(base, DRIVER_SELECTED));
         String id = sanitizeId(displayName) + "-" + Long.toString(System.currentTimeMillis(), 36);
         File target = new File(installedRoot, id);
+        lastTarget = target;
         if (!target.isDirectory() && !target.mkdirs()) {
             throw new IOException("não foi possível criar " + target);
         }
@@ -159,16 +163,8 @@ public final class GpuDriverInstaller {
             sb.append("library=").append(out.library).append('\n');
             sb.append("name=").append(out.name).append('\n');
             writeTextFile(new File(base, DRIVER_SELECTED), sb.toString());
-
-            // Limpa instalações antigas (mantém a atual)
-            File[] others = installedRoot.listFiles();
-            if (others != null) {
-                for (File d : others) {
-                    if (!d.getAbsolutePath().equals(target.getAbsolutePath())) {
-                        deleteRecursively(d);
-                    }
-                }
-            }
+            // kept (GTA 2 Android's Graphics driver page, 2026-12-19): the others stay, this folder remembers itself
+            writeTextFile(new File(target, KEPT_INFO), "library=" + out.library + "\nname=" + out.name + "\n");
             return out.name;
         } catch (Exception ex) {
             deleteRecursively(target);
@@ -215,8 +211,8 @@ public final class GpuDriverInstaller {
                         + ".\n\nThe app will now restart to load the new driver.";
             }
 
-            // Recusado — rollback da seleção (mesma política da SetupActivity).
-            removeSelection(ctx);
+            // Recusado — rollback: this package goes, the driver chosen before stays.
+            rollbackLast(ctx);
             if (active) {
                 return "Driver \"" + friendlyName + "\" was rejected: it does not expose "
                         + "any Vulkan GPU on this device"
@@ -237,6 +233,98 @@ public final class GpuDriverInstaller {
             return "Driver \"" + friendlyName + "\" installed (probe unavailable).\n\n"
                     + "The app will now restart to load the new driver.";
         }
+    }
+
+    // ---- Kept drivers (the Back menu's Graphics driver page, as in GTA 2 Android): up to MAX_DRIVERS folders in
+    // installed/, each with kept.txt (library, name); selected.txt names the one in use, none = the system driver.
+    static final int MAX_DRIVERS = 5;
+    private static final String KEPT_INFO = "kept.txt";
+    private static volatile String lastPrevSelection;
+    private static volatile File lastTarget;
+
+    /** The kept driver folders, oldest first. */
+    static File[] kept(Context ctx) {
+        File cur = inUse(ctx);   // a driver installed before 0.3.0 (one only, no kept.txt): kept from now on
+        if (cur != null && !new File(cur, KEPT_INFO).isFile()) {
+            String sel = readText(new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED));
+            try {
+                writeTextFile(new File(cur, KEPT_INFO), "library=" + value(sel, "library") + "\nname=" + value(sel, "name") + "\n");
+            } catch (IOException ignored) { }
+        }
+        File[] d = new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_INSTALLED)
+            .listFiles(f -> f.isDirectory() && new File(f, KEPT_INFO).isFile());
+        if (d == null) return new File[0];
+        java.util.Arrays.sort(d, (a, b) -> Long.compare(new File(a, KEPT_INFO).lastModified(), new File(b, KEPT_INFO).lastModified()));
+        return d;
+    }
+
+    private static String value(String text, String key) {
+        for (String l : text.split("\n")) if (l.startsWith(key + "=")) return l.substring(key.length() + 1).trim();
+        return "";
+    }
+
+    static String keptName(File dir) {
+        String n = value(readText(new File(dir, KEPT_INFO)), "name");
+        return n.isEmpty() ? dir.getName() : n;
+    }
+
+    /** The kept folder in use, or null (the system driver). */
+    static File inUse(Context ctx) {
+        String dir = value(readText(new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED)), "dir");
+        if (dir.isEmpty()) return null;
+        File f = new File(dir);
+        return f.isDirectory() ? f : null;
+    }
+
+    /** The name of the driver in use, or null (the system driver). */
+    static String inUseName(Context ctx) {
+        String sel = readText(new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED));
+        if (value(sel, "dir").isEmpty() || !new File(value(sel, "dir")).isDirectory()) return null;
+        String n = value(sel, "name");
+        return n.isEmpty() ? value(sel, "library") : n;
+    }
+
+    /** A kept driver made the one in use (the next start loads it). */
+    static boolean select(Context ctx, File dir) {
+        String lib = value(readText(new File(dir, KEPT_INFO)), "library");
+        if (lib.isEmpty() || !new File(dir, lib).isFile()) return false;
+        try {
+            writeTextFile(new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED),
+                "dir=" + dir.getAbsolutePath() + "\nlibrary=" + lib + "\nname=" + keptName(dir) + "\n");
+            Log.i(TAG, "[DRIVER] chosen: " + keptName(dir));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The system driver from the next start on (the kept ones stay). */
+    static void useSystem(Context ctx) {
+        new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED).delete();
+        Log.i(TAG, "[DRIVER] system driver chosen");
+    }
+
+    /** A kept driver deleted; was it the one in use: the system driver from the next start on. */
+    static void removeKept(Context ctx, File dir) {
+        File cur = inUse(ctx);
+        if (cur != null && cur.getAbsolutePath().equals(dir.getAbsolutePath())) useSystem(ctx);
+        deleteRecursively(dir);
+        Log.i(TAG, "[DRIVER] removed kept driver " + dir.getName());
+    }
+
+    /** A package the probe refused: it goes, the selection before it comes back. */
+    private static void rollbackLast(Context ctx) {
+        File t = lastTarget;
+        if (t != null) deleteRecursively(t);
+        File sel = new File(new File(ctx.getFilesDir(), DRIVER_BASE), DRIVER_SELECTED);
+        String prev = lastPrevSelection;
+        try {
+            if (prev == null || prev.isEmpty()) sel.delete(); else writeTextFile(sel, prev + "\n");
+        } catch (IOException ignored) { }
+    }
+
+    private static String readText(File f) {
+        try { return new String(java.nio.file.Files.readAllBytes(f.toPath())).trim(); } catch (IOException e) { return ""; }
     }
 
     /** Remove seleção + instalações (volta ao driver do sistema). */

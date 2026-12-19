@@ -20,4 +20,7 @@ final class TouchNative {
     /** The preset's parameters (name, description, value, min, max, step per line, tabs); setting one. */
     static native String nativeShaderParams();
     static native void nativeShaderSetParam(String name, float value);
+    /** Shader Resolution (the game's android_options setting): 0 Original, 1 2x, 2 Full. */
+    static native int nativeShaderResolution();
+    static native void nativeSetShaderResolution(int mode);
 }

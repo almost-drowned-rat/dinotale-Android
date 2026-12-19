@@ -760,6 +760,21 @@ static void create_android_card_tabs() {
 #endif
 
 
+#ifdef __ANDROID__
+// The Back menu's Shaders page (TouchNative, virtual_pad.cpp): Shader Resolution, kept in the android_options config.
+int dinotale_shader_resolution() {
+    const auto value = recompui::config::get_config("android_options").get_option_value("shader_resolution");
+    const uint32_t *index = std::get_if<uint32_t>(&value);
+    return index != nullptr && *index < 3 ? int(*index) : 0;
+}
+
+void dinotale_set_shader_resolution(int mode) {
+    recomp::config::Config &config = recompui::config::get_config("android_options");
+    config.set_option_value("shader_resolution", uint32_t(mode < 0 ? 0 : mode > 2 ? 2 : mode));
+    config.save_config();
+}
+#endif
+
 int main(int argc, char** argv) {
     std::set_terminate(report_unhandled_exception_and_abort);
 #ifdef __ANDROID__
@@ -911,23 +926,13 @@ int main(int argc, char** argv) {
     recompui::config::create_sound_tab();
     dinotale_add_cheat_tabs();
 #ifdef __ANDROID__
-    for (const std::string &id : { recompui::config::general::id, recompui::config::graphics::id, std::string("android_options"),
-                                   recompui::config::controls::id, recompui::config::sound::id, std::string("cheats"),
-                                   std::string("hacks") }) {
-        recompui::config::set_tab_visible(id, false);
-    }
-    create_android_card_tabs();
+    // The Back menu is GTA 2 Android's (Java, TouchControls - the maintainer 2026-12-19: the same in all our Android
+    // ports); its "Game settings" opens these, the game's own tabs. Android Options' shader resolution, shader pages
+    // and GPU driver are in the Back menu now. (The card menu of 0.2.0, create_android_card_tabs, is no longer made.)
+    recompui::config::set_tab_visible("android_options", false);
+    (void)create_android_card_tabs;
 #endif
     recompui::config::create_mods_tab();
-#ifdef __ANDROID__
-    recompui::config::set_tab_visible(recompui::config::mods::id, false);
-    recompui::config::create_card_tab("Mods", "card_mods", []() {
-        std::vector<recompui::config::MenuCardEntry> l;
-        l.push_back(recompui::config::header_card("Mods"));
-        for (auto &e : recompui::config::mods_cards()) l.push_back(e);
-        return l;
-    });
-#endif
     dinotale_add_about_tab(version_string);
     recompui::config::finalize();
 

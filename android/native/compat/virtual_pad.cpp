@@ -222,3 +222,13 @@ static void call_activity(const char* name, int which) {
 
 void android_open_shader_menu(int which) { call_activity("openShaderMenu", which); }
 void android_reset_shader(int which) { call_activity("resetShader", which); }
+
+// Shader Resolution of the Back menu's Shaders page (src/main/main.cpp keeps it in the android_options config).
+int dinotale_shader_resolution();
+void dinotale_set_shader_resolution(int mode);
+VP_JNI jint JNICALL Java_io_github_almostdrownedrat_dinotale_TouchNative_nativeShaderResolution(JNIEnv*, jclass) {
+    return dinotale_shader_resolution();
+}
+VP_JNI void JNICALL Java_io_github_almostdrownedrat_dinotale_TouchNative_nativeSetShaderResolution(JNIEnv*, jclass, jint mode) {
+    dinotale_set_shader_resolution(mode);
+}

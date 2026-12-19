@@ -85,11 +85,11 @@ public class MainActivity extends SDLActivity {
     //
     // Override IGNORA w/h/hint e reafirma a paisagem dupla em TODA chamada.
     // ------------------------------------------------------------------
+    // Rotation (the Back menu, as in GTA 2 Android #18 - the standard of all our Android ports): SDL asks for an
+    // orientation from the window's size when it makes the window; the ticked angles decide instead.
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        Log.v(TAG, "setOrientation override: forçando SENSOR_LANDSCAPE "
-                + "(w=" + w + " h=" + h + " hint=" + hint + ")");
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        runOnUiThread(() -> TouchControls.applyRotation(this));
     }
 
     // ------------------------------------------------------------------
@@ -119,6 +119,10 @@ public class MainActivity extends SDLActivity {
         // antes de qualquer outra coisa, para registrar desde o copy de assets
         // até o fim. Nunca derruba o app: qualquer falha é engolida e logada.
         DiagnosticsLogger.onMainActivityCreate(this);
+        // The Back menu's Import / Export (SavesAndLogs): a saves import staged before the restart goes in now,
+        // before the game reads them; this start's logcat for Export log.
+        SavesAndLogs.applyPendingSaves(this);
+        SavesAndLogs.startRunLog(this);
         // ANTES do super: super.onCreate inicia a SDLThread, que logo consome
         // filesDir/assets (fontes/texturas do recompui). A cópia é bloqueante
         // e marcada por .assets_version — nas execuções seguintes é um stat.
@@ -194,10 +198,15 @@ public class MainActivity extends SDLActivity {
                 @Override public boolean compiling() { return TouchNative.nativeShaderCompiling(); }
                 @Override public String params() { return TouchNative.nativeShaderParams(); }
                 @Override public void setParam(String name, float value) { TouchNative.nativeShaderSetParam(name, value); }
+                // Shader resolution in the Back menu's Shaders page: the game's android_options setting
+                @Override public boolean hasResolution() { return true; }
+                @Override public void setResolution(int mode, boolean shaderOn) { TouchNative.nativeSetShaderResolution(mode); }
             };
             shaderLibrary = new ShaderLibrary(this, touch, rt64);
-            touch.setShaderMenu(shaderLibrary, false);   // shown in Settings > Shaders (the card menu)
-            touch.setCardMenu(true);                     // Back opens the card menu (Settings), B there goes up
+            touch.setShaderMenu(shaderLibrary);          // Back > Shaders (the GTA 2 Back menu, 2026-12-19)
+            try {   // the Back menu shows the game's own Shader Resolution (set before in Settings > Android Options)
+                ShaderLibrary.prefs(this).edit().putInt("resolution_choice", TouchNative.nativeShaderResolution()).apply();
+            } catch (UnsatisfiedLinkError ignored) { }
             try {
                 String chosen = ShaderLibrary.chosen(this);
                 rt64.use(chosen);
@@ -272,6 +281,7 @@ public class MainActivity extends SDLActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (shaderLibrary != null && shaderLibrary.onActivityResult(requestCode, resultCode, data)) return;
+        if (touch != null && touch.onActivityResult(requestCode, resultCode, data)) return;
 
         final int kind;
         switch (requestCode) {
@@ -546,6 +556,7 @@ public class MainActivity extends SDLActivity {
             Log.e(TAG, "nativeSetAppActive(false) indisponível: " + e.getMessage());
         }
         if (touch != null) touch.onPause();
+        TouchControls.pauseRotation();
         super.onPause();
     }
 
@@ -554,6 +565,7 @@ public class MainActivity extends SDLActivity {
         super.onResume();
         fillScreen();
         if (touch != null) touch.onResume();
+        TouchControls.applyRotation(this);
         // Handheld-Fork: Pause OHNE Verlust der Surface (durchsichtiges
         // Overlay, Dialog-Activity, onNewIntent) — dann kommt kein
         // surfaceCreated, und das in onPause geschlossene Gate bliebe für

@@ -51,6 +51,16 @@ public class TouchOverlay extends View {
     private final float[] cx = new float[N], cy = new float[N], r = new float[N], sc = new float[N];
     private final boolean[] hidden = new boolean[N];
     private float gscale = 1f, sens = 1f;
+    private boolean fixedStick;                       // the stick: fixed at its rest place (GTA 2 issue #1), else floating
+    // editor: snap to a grid (GTA 2 issue #12, like PPSSPP's Snap / Grid): the lines run out from the screen's centre,
+    // so mirrored buttons left and right land on the same lines; sizes snap to steps of 10 %
+    private boolean snap;
+    private int grid = 16;                            // dp
+    static final int GRID_MIN = 8, GRID_MAX = 64, GRID_STEP = 4;
+    // Portrait (Rotation, GTA 2 issue #18): the picture sits at the top edge, the controls in the space below it - a
+    // layout of its own (keys with a "p" in front); sizes, opacity, stick and editor settings are shared.
+    private boolean portrait;
+    private String key(String k) { return portrait ? "p" + k : k; }
     private int mode = MODE_AUTO, opacity = 50;
     private boolean padActive, editing, gameRunning, gameMenuOpen;
     private final int[] owner = new int[N];
@@ -72,6 +82,7 @@ public class TouchOverlay extends View {
     }
 
     private void defaults() {
+        if (portrait) { portraitDefaults(); return; }
         float[][] d = {                      // x, y (dp; negative = from the right / bottom), radius
             { -150, -75, 36 },   /* A */      { -225, -135, 32 },  /* B */
             { 75, 48, 34 },      /* Z */      { 200, 48, 30 },     /* L */     { -75, 48, 34 },   /* R */
@@ -85,16 +96,36 @@ public class TouchOverlay extends View {
         for (int i = 0; i < N; i++) { cx[i] = d[i][0]; cy[i] = d[i][1]; r[i] = d[i][2]; }
     }
 
+    /** The portrait start layout: everything anchored to the bottom, below a 4:3 picture on a phone (~390 x 870 dp):
+     *  the stick and A / B in the lower half, the C buttons above A / B, L / Z left and R right further up, START at
+     *  the bottom centre; the (hidden) D-pad above the stick. */
+    private void portraitDefaults() {
+        float[][] d = {
+            { -70, -110, 36 },   /* A */      { -140, -150, 32 },  /* B */
+            { 70, -345, 34 },    /* Z */      { 70, -400, 30 },    /* L */     { -70, -400, 34 },  /* R */
+            { 0, -36, 26 },      /* START (x 0 = centre) */
+            { -85, -300, 23 },   /* C-UP */   { -85, -200, 23 },   /* C-DOWN */
+            { -135, -250, 23 },  /* C-LEFT */ { -35, -250, 23 },   /* C-RIGHT */
+            { 100, -340, 22 },   /* D-UP */   { 100, -240, 22 },   /* D-DOWN */
+            { 50, -290, 22 },    /* D-LEFT */ { 150, -290, 22 },   /* D-RIGHT */
+            { 100, -150, 70 },   /* STICK */
+        };
+        for (int i = 0; i < N; i++) { cx[i] = d[i][0]; cy[i] = d[i][1]; r[i] = d[i][2]; }
+    }
+
     private void load() {
         defaults();
         for (int i = 0; i < N; i++) {
-            cx[i] = prefs.getFloat("x" + i, cx[i]);
-            cy[i] = prefs.getFloat("y" + i, cy[i]);
-            hidden[i] = prefs.getBoolean("h" + i, hiddenByDefault(i));
-            sc[i] = prefs.getFloat("s" + i, 1f);
+            cx[i] = prefs.getFloat(key("x" + i), cx[i]);
+            cy[i] = prefs.getFloat(key("y" + i), cy[i]);
+            hidden[i] = prefs.getBoolean(key("h" + i), hiddenByDefault(i));
+            sc[i] = prefs.getFloat(key("s" + i), 1f);
         }
         gscale = prefs.getFloat("gscale", 1f);
         sens = prefs.getFloat("sens", 1f);
+        fixedStick = prefs.getBoolean("fixedstick", false);
+        snap = prefs.getBoolean("snap", false);
+        grid = Math.max(GRID_MIN, Math.min(GRID_MAX, prefs.getInt("grid", 16)));
         mode = prefs.getInt("mode", MODE_AUTO);
         opacity = prefs.getInt("opacity", 50);
         updateVisibility();
@@ -103,9 +134,10 @@ public class TouchOverlay extends View {
     void save() {
         SharedPreferences.Editor e = prefs.edit();
         for (int i = 0; i < N; i++) {
-            e.putFloat("x" + i, cx[i]).putFloat("y" + i, cy[i]).putBoolean("h" + i, hidden[i]).putFloat("s" + i, sc[i]);
+            e.putFloat(key("x" + i), cx[i]).putFloat(key("y" + i), cy[i]).putBoolean(key("h" + i), hidden[i]).putFloat(key("s" + i), sc[i]);
         }
-        e.putFloat("gscale", gscale).putFloat("sens", sens).putInt("mode", mode).putInt("opacity", opacity).apply();
+        e.putFloat("gscale", gscale).putFloat("sens", sens).putInt("mode", mode).putInt("opacity", opacity)
+         .putBoolean("fixedstick", fixedStick).putBoolean("snap", snap).putInt("grid", grid).apply();
     }
 
     void resetLayout() {
@@ -122,6 +154,14 @@ public class TouchOverlay extends View {
     void setOpacity(int o) { opacity = o; save(); invalidate(); }
     float getScale() { return gscale; }
     void setScale(float s) { gscale = s; save(); invalidate(); }
+    boolean getFixedStick() { return fixedStick; }
+    void setFixedStick(boolean f) { fixedStick = f; save(); invalidate(); }
+    boolean getSnap() { return snap; }
+    void setSnap(boolean v) { snap = v; save(); invalidate(); }
+    int getGrid() { return grid; }
+    void setGrid(int g) { grid = Math.max(GRID_MIN, Math.min(GRID_MAX, g)); save(); invalidate(); }
+    /** a position in pixels on the grid: whole grid steps away from the screen's centre c */
+    private float snapPx(float v, float c) { float g = grid * dp; return c + Math.round((v - c) / g) * g; }
     float getSensitivity() { return sens; }
     void setSensitivity(float s) { sens = s; save(); }
     boolean isHidden(int i) { return hidden[i]; }
@@ -198,12 +238,12 @@ public class TouchOverlay extends View {
             if (d <= rr * rr && d < bestD) { best = i; bestD = d; }
         }
         if (best >= 0) return best;
-        if (editing) {
-            float dx = x - px(STICK), dy = y - py(STICK), rr = rad(STICK);
+        if (editing || (fixedStick && !hidden[STICK])) {   // fixed: its circle and a margin around it
+            float dx = x - px(STICK), dy = y - py(STICK), rr = rad(STICK) * (editing ? 1f : 1.5f);
             return dx * dx + dy * dy <= rr * rr ? STICK : -1;
         }
-        // the floating stick's zone: the left 40 % of the screen, its lower 75 %
-        if (!hidden[STICK] && x < getWidth() * 0.4f && y > getHeight() * 0.25f) return STICK;
+        // the floating stick's zone: the left 40 % of the screen, its lower 75 % (portrait: left half, below 45 %)
+        if (!hidden[STICK] && x < getWidth() * (portrait ? 0.5f : 0.4f) && y > getHeight() * (portrait ? 0.45f : 0.25f)) return STICK;
         return -1;
     }
 
@@ -217,7 +257,13 @@ public class TouchOverlay extends View {
                 int c = hit(e.getX(idx), e.getY(idx));
                 if (c < 0) return a != MotionEvent.ACTION_DOWN;    // not ours: SDL gets the gesture
                 owner[c] = id;
-                if (c == STICK) { stickOx = e.getX(idx); stickOy = e.getY(idx); stickX = 0; stickY = 0; }
+                if (c == STICK && fixedStick) {   // fixed: the origin is the rest place, the first touch already deflects
+                    stickOx = px(STICK); stickOy = py(STICK);
+                    float max = rad(STICK) / sens, dx = (e.getX(idx) - stickOx) / max, dy = (e.getY(idx) - stickOy) / max;
+                    float len = (float) Math.sqrt(dx * dx + dy * dy);
+                    if (len > 1) { dx /= len; dy /= len; }
+                    stickX = dx; stickY = dy;
+                } else if (c == STICK) { stickOx = e.getX(idx); stickOy = e.getY(idx); stickX = 0; stickY = 0; }
                 else performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                 break;
             }
@@ -260,10 +306,12 @@ public class TouchOverlay extends View {
             pinchScale = sc[dragControl];
         } else if (a == MotionEvent.ACTION_MOVE && dragControl >= 0 && pinchStart > 0 && e.getPointerCount() >= 2) {
             float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
-            sc[dragControl] = Math.max(0.5f, Math.min(2.5f, pinchScale * d / pinchStart));
+            float sz = Math.max(0.5f, Math.min(2.5f, pinchScale * d / pinchStart));
+            sc[dragControl] = snap ? Math.round(sz * 10f) / 10f : sz;
             invalidate();
         } else if (a == MotionEvent.ACTION_MOVE && dragControl >= 0 && pinchStart == 0) {
             float nx = e.getX() + dragDx, ny = e.getY() + dragDy, w = getWidth(), h = getHeight();
+            if (snap) { nx = snapPx(nx, w / 2); ny = snapPx(ny, h / 2); }
             int c = dragControl;
             if (centred(c)) cx[c] = (nx - w / 2) / dp;
             else cx[c] = nx < w / 2 ? nx / dp : (nx - w) / dp;
@@ -290,9 +338,36 @@ public class TouchOverlay extends View {
         try { sink.send(b, stickX, stickY); } catch (UnsatisfiedLinkError ignored) { /* native library not ready */ }
     }
 
+    /** A new size (rotation): the other orientation's own layout, nothing held across the turn. */
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (w > 0 && h > 0 && (h > w) != portrait) {
+            portrait = h > w;
+            for (int i = 0; i < N; i++) owner[i] = -1;
+            dragControl = -1;
+            stickX = stickY = 0;
+            send();
+            load();
+        }
+        android.util.Log.i("TouchControls", "controls " + ow + "x" + oh + " -> " + w + "x" + h + (portrait ? " (portrait)" : ""));
+        invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int al = editing ? 200 : opacity * 255 / 100;
+        if (editing && snap) {   // the grid: thin lines, the centre lines thicker (PPSSPP's SnapGrid)
+            float w = getWidth(), h = getHeight(), g = grid * dp;
+            line.setColor(Color.argb(60, 255, 255, 255));
+            line.setStrokeWidth(Math.max(1f, dp / 2));
+            for (float x = w / 2 - (int) (w / 2 / g) * g; x < w; x += g) c.drawLine(x, 0, x, h, line);
+            for (float y = h / 2 - (int) (h / 2 / g) * g; y < h; y += g) c.drawLine(0, y, w, y, line);
+            line.setColor(Color.argb(110, 255, 255, 255));
+            line.setStrokeWidth(2 * dp);
+            c.drawLine(w / 2, 0, w / 2, h, line);
+            c.drawLine(0, h / 2, w, h / 2, line);
+        }
         line.setStrokeWidth(2 * dp);
         for (int i = 0; i < N; i++) {
             if (hidden[i] && !editing) continue;
@@ -327,8 +402,20 @@ public class TouchOverlay extends View {
         if (editing) {
             text.setColor(Color.WHITE);
             text.setTextSize(16 * dp);
-            c.drawText("Drag a button to move it, pinch it with two fingers to resize - tap the icon when done",
-                       getWidth() / 2f, 80 * dp, text);
+            String hint = "Drag a button to move it, pinch it with two fingers to resize"
+                          + (snap ? " (snaps to the grid)" : "") + " - BACK or the icon when done";
+            float maxW = getWidth() - 32 * dp, ty = 80 * dp;   // wrapped into lines that fit (portrait)
+            StringBuilder ln = new StringBuilder();
+            for (String w : hint.split(" ")) {
+                String t = ln.length() == 0 ? w : ln + " " + w;
+                if (ln.length() > 0 && text.measureText(t) > maxW) {
+                    c.drawText(ln.toString(), getWidth() / 2f, ty, text);
+                    ty += 22 * dp;
+                    ln.setLength(0);
+                }
+                if (ln.length() == 0) ln.append(w); else { ln.setLength(0); ln.append(t); }
+            }
+            c.drawText(ln.toString(), getWidth() / 2f, ty, text);
         }
     }
 }

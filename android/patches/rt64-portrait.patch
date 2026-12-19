@@ -1,0 +1,17 @@
+--- a/src/render/rt64_vi_renderer.cpp
++++ b/src/render/rt64_vi_renderer.cpp
+@@ -79,6 +79,14 @@
+         // Window is taller than virtual HD TV, we do letterboxing.
+         else {
+             relativeScale = windowSize.x / hdSize.x;
++#if defined(__ANDROID__)
++            // Android portrait (the Back menu's Rotation, as in GTA 2 Android): the picture at the top edge, the
++            // touch controls in the space below it.
++            if (windowSize.y > windowSize.x) {
++                return hlslpp::float2(windowCenter.x + relativeCoordinate.x * relativeScale,
++                                      hdCenter.y * relativeScale + relativeCoordinate.y * relativeScale);
++            }
++#endif
+         }
+ 
+         return windowCenter + relativeCoordinate * relativeScale;
